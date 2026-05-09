@@ -9,106 +9,106 @@
 #include "Fish.h"
 
 int main() {
-    // Pencere ayarý
+    //Pencere Ayarlama
     sf::RenderWindow window(sf::VideoMode(800, 600), "Sonar Simulation System");
     window.setFramerateLimit(60);
 
     Submarine sub;
     SonarSystem sonar;
-
-    // Kayalar Konumu
+    
+    //Kayalarýn yerini ayarlama
     std::vector<Enemy> enemies;
     enemies.push_back(Enemy(sf::Vector2f(200, 150)));
     enemies.push_back(Enemy(sf::Vector2f(600, 200)));
     enemies.push_back(Enemy(sf::Vector2f(300, 450)));
 
-    // Balýk Sürüsü
+    // Balýk sürüsü
     std::vector<Fish> school;
-    for (int i = 0; i < 6; i++) {
-        school.push_back(Fish());
-    }
+    for (int i = 0; i < 6; i++) school.push_back(Fish());
 
     sf::Font font;
-    if (!font.loadFromFile("arial.ttf")) {
-        std::cout << "Failed to load font!" << std::endl;
-    }
-
+    font.loadFromFile("arial.ttf");
     sf::Text statusText;
     statusText.setFont(font);
     statusText.setCharacterSize(22);
     statusText.setPosition(20, 20);
-    statusText.setFillColor(sf::Color::Green);
-    statusText.setString("System: Initializing...");
+
+    // Tespit Takip Deðiþkenleri
+    sf::Clock detectionClock;
+    float alertDuration = 1.8f;
+    int lastDetectedType = 0;
 
     while (window.isOpen()) {
         sf::Event event;
         while (window.pollEvent(event)) {
-            if (event.type == sf::Event::Closed)
-                window.close();
+            if (event.type == sf::Event::Closed) window.close();
         }
 
-        //Fizik ve Haraket
-        sf::Vector2f eskiKonum = sub.sprite.getPosition();
+        sf::Vector2f oldPos = sub.sprite.getPosition();
         sub.handleInput();
 
         bool captiMi = false;
         for (auto& rock : enemies) {
             if (sub.sprite.getGlobalBounds().intersects(rock.sprite.getGlobalBounds())) {
                 captiMi = true;
-                sub.sprite.setPosition(eskiKonum); // Çarpýþma anýnda geri çek
+                sub.sprite.setPosition(oldPos);
                 break;
             }
         }
 
-        sonar.update(sub.sprite.getPosition(), enemies, school);
+        // Radar Güncelleme
+        int currentScan = sonar.update(sub.sprite.getPosition(), enemies, school);
 
-        // Balýklarý hareket ettir ve parlamayý yavaþça söndür
+        // Yeni bir þey yakalandýysa bilgiyi güncelle
+        if (currentScan > 0) {
+            lastDetectedType = currentScan;
+            detectionClock.restart();
+        }
+
+        // Görsel efektler
         for (auto& fish : school) {
             fish.update();
             sf::Color c = fish.sprite.getColor();
-            if (c.g > 100) { // Eðer parlak yeþilse karart
-                fish.sprite.setColor(sf::Color(c.r - 2, c.g - 2, c.b - 2));
-            }
+            if (c.g > 120) fish.sprite.setColor(sf::Color(c.r - 1.5, c.g - 1.5, c.b - 1.5));
         }
-
-        // Kayalarýn parlamasýný söndür
         for (auto& rock : enemies) {
             sf::Color c = rock.sprite.getColor();
-            if (c.g > 100) {
-                rock.sprite.setColor(sf::Color(c.r - 2, c.g - 2, c.b - 2));
-            }
+            if (c.g > 120) rock.sprite.setColor(sf::Color(c.r - 2, c.g - 2, c.b - 2));
         }
 
-        // Arayüz Ayarlama
-        std::string statusMessage;
+        // Arayüz ayarlama
+        std::string statusMsg;
         if (captiMi) {
-            statusMessage = "SYSTEM: COLLISION DETECTED!\n";
+            statusMsg = "SYSTEM: COLLISION ALERT!\n";
             statusText.setFillColor(sf::Color::Red);
         }
+        else if (detectionClock.getElapsedTime().asSeconds() < alertDuration) {
+            if (lastDetectedType == 2) {
+                statusMsg = "SYSTEM: OBSTACLE DETECTED (ROCK)!\n";
+                statusText.setFillColor(sf::Color(255, 127, 39)); // Turuncu
+            }
+            else {
+                statusMsg = "SYSTEM: BIOLOGICAL TARGET (FISH)!\n";
+                statusText.setFillColor(sf::Color(0, 255, 255)); // Cyan
+            }
+        }
         else {
-            statusMessage = "SYSTEM: Scanning...\n";
+            statusMsg = "SYSTEM: Scanning...\n";
             statusText.setFillColor(sf::Color::Green);
         }
 
-        // Canlý Koordinat Takibi
-        statusMessage += "Coordinates: X:" + std::to_string((int)sub.sprite.getPosition().x) +
+        statusMsg += "Coordinates: X:" + std::to_string((int)sub.sprite.getPosition().x) +
             " Y:" + std::to_string((int)sub.sprite.getPosition().y);
 
-        statusText.setString(statusMessage);
+        statusText.setString(statusMsg);
 
-        window.clear(sf::Color(0, 15, 45)); // Derin deniz mavisi
-
-        // Önce nesneler
+        window.clear(sf::Color(0, 15, 45));
         for (auto& rock : enemies) rock.draw(window);
         for (auto& fish : school) window.draw(fish.sprite);
-
         sonar.draw(window);
         sub.draw(window);
-
         window.draw(statusText);
-
         window.display();
     }
-
     return 0;
 }
